@@ -64,6 +64,7 @@ type IPInspector struct {
 	dir                  string
 	client               *http.Client
 	ipapi, isAPI, whoAPI string
+	idAPI                string
 	blocked              map[string]time.Time
 	typeKey              string // private; changing the key refreshes legacy type data
 	batchAPI             string
@@ -71,7 +72,7 @@ type IPInspector struct {
 }
 
 func newIPInspector(dir string) *IPInspector {
-	s := &IPInspector{cache: map[string]IPInfo{}, pending: map[string]bool{}, queue: make(chan string, 1024), dir: dir, blocked: map[string]time.Time{}, ipapi: "http://ip-api.com/json/", batchAPI: "http://ip-api.com/batch", isAPI: "https://api.ipapi.is/", whoAPI: "https://ipwho.is/", client: &http.Client{Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return fmt.Errorf("IP服务不接受跳转") }}}
+	s := &IPInspector{cache: map[string]IPInfo{}, pending: map[string]bool{}, queue: make(chan string, 1024), dir: dir, blocked: map[string]time.Time{}, ipapi: "http://ip-api.com/json/", batchAPI: "http://ip-api.com/batch", isAPI: "https://api.ipapi.is/", whoAPI: "https://ipwho.is/", idAPI: "https://api.internetdata.io/", client: &http.Client{Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return fmt.Errorf("IP服务不接受跳转") }}}
 	if raw, err := os.ReadFile(filepath.Join(dir, "ip-cache.json")); err == nil && len(raw) < 8<<20 {
 		_ = json.Unmarshal(raw, &s.cache)
 		if s.cache == nil {
@@ -430,6 +431,35 @@ func (s *IPInspector) lookup(ip string) {
 				value.Source = "ipwho.is"
 			} else {
 				value.Source += " + ipwho.is"
+			}
+		}
+	}
+	// InternetData is the last ASN fallback and needs no key; see https://internetdata.io/terms
+	// and https://internetdata.io/privacy. It fills only what is still empty.
+	if value.ASN == 0 {
+		data, err = s.request("internetdata.io", "GET", s.idAPI+url.PathEscape(ip), nil)
+		if err == nil && infoString(data["ip"]) == ip {
+			asn, company, location := infoObject(data["asn"]), infoObject(data["company"]), infoObject(data["location"])
+			if n := infoASN(asn["asn"]); n != 0 {
+				value.ASN = n
+				for _, field := range []struct {
+					dst *string
+					raw json.RawMessage
+				}{
+					{&value.Organization, asn["name"]}, {&value.Company, company["name"]},
+					{&value.ISP, company["name"]}, {&value.Network, asn["prefix"]},
+					{&value.Country, location["country_name"]}, {&value.CountryCode, location["country"]},
+				} {
+					if text := infoString(field.raw); text != "" && *field.dst == "" {
+						*field.dst = text
+					}
+				}
+				value.CountryCode = normalizeRegion(value.CountryCode)
+				if value.Source == "" {
+					value.Source = "internetdata.io"
+				} else {
+					value.Source += " + internetdata.io"
+				}
 			}
 		}
 	}

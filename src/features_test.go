@@ -198,7 +198,7 @@ func TestInternetDataFillsASNWhenOtherSourcesFail(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		asked = append(asked, r.URL.Path)
 		if r.URL.Path == "/internetdata/2001:4860:4860::8888" {
-			w.Write([]byte(`{"ip":"2001:4860:4860::8888","is_bogon":false,"is_tor":false,"location":{"country":"US","country_name":"United States"},"asn":{"asn":15169,"name":"Google LLC","domain":"google.com","prefix":"2001:4860::/32","country":"US"},"company":{"name":"Google LLC","domain":"google.com"},"hostname":"dns.google"}`))
+			w.Write([]byte(`{"ip":"2001:4860:4860::8888","is_bogon":false,"is_tor":false,"location":{"country":"US","country_name":"United States"},"asn":{"asn":15169,"name":"Google LLC","domain":"google.com","prefix":"2001:4860::/32","country":"US"},"hostname":"dns.google"}`))
 			return
 		}
 		w.WriteHeader(500)
@@ -207,10 +207,10 @@ func TestInternetDataFillsASNWhenOtherSourcesFail(t *testing.T) {
 	s := &IPInspector{cache: map[string]IPInfo{}, pending: map[string]bool{}, blocked: map[string]time.Time{}, client: server.Client(), dir: t.TempDir(), ipapi: server.URL + "/bad/", isAPI: server.URL + "/bad", whoAPI: server.URL + "/bad/", idAPI: server.URL + "/internetdata/"}
 	s.lookup("2001:4860:4860::8888")
 	value := s.get("2001:4860:4860::8888")
-	if value.ASN != 15169 || value.Organization != "Google LLC" || value.Company != "Google LLC" || value.Network != "2001:4860::/32" || value.CountryCode != "US" || value.Country != "United States" {
+	if value.ASN != 15169 || value.Organization != "Google LLC" || value.Network != "2001:4860::/32" || value.CountryCode != "US" || value.Country != "United States" {
 		t.Fatal("InternetData answer was not read", value)
 	}
-	if value.Source != "internetdata.io" || value.Hosting != nil || value.Mobile != nil || value.Error != "" {
+	if value.Company != "" || value.ISP != "" || value.Source != "internetdata.io" || value.Hosting != nil || value.Mobile != nil || value.Error != "" {
 		t.Fatal("source or flags are wrong", value)
 	}
 	s.lookup("8.8.8.8")

@@ -19,7 +19,7 @@ S-UI 接入使用其公开本机 API 协议，适配代码独立编写；未打�
 compat/miku-export 包含此会话前一版 Miku 的数据导出代码，用于停机后按原普通账号读取配套数据库和密钥。
 它不在公网提供服务。旧版快照先于兼容导出生成；恢复时使用原版维护工具核验快照和固定目标。
 
-VPN Gate 滚动池协议来自 GeorgeXie2333/vpngate-list-mirror 的公开文档；本版自行实现读取、固定提交和 SHA256 校验，不打包或执行该项目的脚本。IP 信息按 IP-API、ipwhois.io 和 ipapi.is 官方接口文档实现。Miku 插画见 ARTWORK.md。
+VPN Gate 滚动池协议来自 GeorgeXie2333/vpngate-list-mirror 的公开文档；本版自行实现读取、固定提交和 SHA256 校验，不打包或执行该项目的脚本。IP 信息按 IP-API、ipwhois.io、ipapi.is 和 InternetData（https://docs.internetdata.io/api）官方接口文档实现。Miku 插画见 ARTWORK.md。
 
 dev26 按 Ping0 官方 https://ping0.cc/ip/api 文档实现免费 `/geo` 出口定位和 ASN 查询。该接口通过每条 OpenVPN 隧道调用，不使用付费接口、不抓取网页内部接口。IP 属性来自其他已注明的来源。
 

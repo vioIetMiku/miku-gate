@@ -192,6 +192,49 @@ func TestIPInspectorPreservesMissingFlagsAndRateBackoff(t *testing.T) {
 	}
 }
 
+func TestInternetDataFillsASNWhenOtherSourcesFail(t *testing.T) {
+	useSettings(t)
+	var asked []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.URL.Path)
+		if r.URL.Path == "/internetdata/2001:4860:4860::8888" {
+			w.Write([]byte(`{"ip":"2001:4860:4860::8888","is_bogon":false,"is_tor":false,"location":{"country":"US","country_name":"United States"},"asn":{"asn":15169,"name":"Google LLC","domain":"google.com","prefix":"2001:4860::/32","country":"US"},"hostname":"dns.google"}`))
+			return
+		}
+		w.WriteHeader(500)
+	}))
+	defer server.Close()
+	s := &IPInspector{cache: map[string]IPInfo{}, pending: map[string]bool{}, blocked: map[string]time.Time{}, client: server.Client(), dir: t.TempDir(), ipapi: server.URL + "/bad/", isAPI: server.URL + "/bad", whoAPI: server.URL + "/bad/", idAPI: server.URL + "/internetdata/"}
+	s.lookup("2001:4860:4860::8888")
+	value := s.get("2001:4860:4860::8888")
+	if value.ASN != 15169 || value.Organization != "Google LLC" || value.Network != "2001:4860::/32" || value.CountryCode != "US" || value.Country != "United States" {
+		t.Fatal("InternetData answer was not read", value)
+	}
+	if value.Company != "" || value.ISP != "" || value.Source != "internetdata.io" || value.Hosting != nil || value.Mobile != nil || value.Error != "" {
+		t.Fatal("source or flags are wrong", value)
+	}
+	s.lookup("8.8.8.8")
+	if value := s.get("8.8.8.8"); value.ASN != 0 || value.Error == "" {
+		t.Fatal("an address InternetData failed on read as answered", value)
+	}
+}
+
+func TestInternetDataIsNotAskedWhenASNIsKnown(t *testing.T) {
+	useSettings(t)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/internetdata/") {
+			t.Errorf("InternetData asked although ASN was known: %s", r.URL.Path)
+		}
+		w.Write([]byte(`{"status":"success","query":"8.8.8.8","as":"AS15169 Google LLC","asname":"GOOGLE","isp":"Google LLC","hosting":true,"mobile":false}`))
+	}))
+	defer server.Close()
+	s := &IPInspector{cache: map[string]IPInfo{}, pending: map[string]bool{}, blocked: map[string]time.Time{}, client: server.Client(), dir: t.TempDir(), ipapi: server.URL + "/primary/", isAPI: server.URL + "/secondary", whoAPI: server.URL + "/who/", idAPI: server.URL + "/internetdata/"}
+	s.lookup("8.8.8.8")
+	if value := s.get("8.8.8.8"); value.ASN != 15169 || value.Source != "ip-api.com" {
+		t.Fatal("primary answer was not kept", value)
+	}
+}
+
 func TestPublicBrandArtworkIsAvailableBeforeLogin(t *testing.T) {
 	a, _, err := NewAuth(t.TempDir())
 	if err != nil {
